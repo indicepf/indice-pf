@@ -6,7 +6,8 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scraper_pf import (extrair_quantidade, extrair_contagem, produto_valido,  # noqa: E402
-                        cortar_decis, quantidade_ambigua, filtrar_ofertas, normalizar)
+                        cortar_decis, quantidade_ambigua, filtrar_ofertas, normalizar,
+                        moeda_estrangeira)
 
 CASOS_CONTAGEM = [
     ("1 dúzia", 12),
@@ -187,7 +188,37 @@ CASOS_REPETIDA = [
     ([("Leite Integral 1L", "R$ 5,00", "Oba Hortifruti"),
       ("Leite Integral 1L", "R$ 5,00", "Angeloni")], 2),                 # outra loja: fica
     ([("Leite Integral 1L", "R$ 5,00", "Oba Hortifruti"),
-      ("Leite Integral 1L", "R$ 5,10", "Oba Hortifruti")], 2),           # outro preço: fica
+      ("Leite Integral 1L", "R$ 5,10", "Oba Hortifruti")], 1),           # outro preço: conta uma vez
+    ([("Leite Integral 1L", "R$ 51,09", "Londripeixe São Paulo"),        # coleta 55: 4x a 51,09–51,79
+      ("Leite Integral 1L", "R$ 51,39", "Londripeixe São Paulo"),
+      ("Leite Integral 1L", "R$ 51,79", "Londripeixe São Paulo"),
+      ("Leite Integral 1L", "R$ 51,49", "Londripeixe São Paulo")], 1),
+]
+
+# Moeda estrangeira (coleta 55): loja dos EUA e da Nigéria lidas como real.
+CASOS_MOEDA = [
+    ("R$ 23,99", False),
+    ("R$23.99", False),
+    ("23.99", False),               # VTEX e fonte fixa mandam só o número
+    ("", False),
+    ("$23.99", True),
+    ("US$ 23,99", True),
+    ("R$25.50 (NGN 6,000)", True),
+    ("€ 12,00", True),
+    ("23.99 USD", True),
+]
+
+# Faixa de embalagem por item (FAIXA_EMBALAGEM): título, preço, aceito?
+_PALMITO = {"id": 76, "nome": "Palmito", "busca": "palmito", "unidade": "g", "peso_ref_g": None,
+            "palavras_ok": ["palmito"], "palavras_nao": []}
+_BATATA_PALHA = {"id": 17, "nome": "Batata palha", "busca": "batata palha", "unidade": "g",
+                 "peso_ref_g": None, "palavras_ok": ["batata palha"], "palavras_nao": []}
+CASOS_FAIXA = [
+    (_PALMITO, "Palmito de Pupunha Picado D Rei 1,8kg", "35,90", True),   # balde (03/11)
+    (_PALMITO, "Palmito Pupunha Inteiro Select 300g", "18,30", False),
+    (_BATATA_PALHA, "Batata Palha Tionek 1kg", "23,99", True),
+    (_BATATA_PALHA, "Batata Palha Tradicional 500 g Pacote Fritt's", "12,30", False),
+    (_BATATA_PALHA, "Batata Palha Ouro Safra Tradicional 900g", "28,99", True),
 ]
 
 
@@ -275,6 +306,27 @@ def main():
         ok = obtido == esperado and rep == len(ofertas) - esperado
         falhas += 0 if ok else 1
         print(f"  {'ok ' if ok else 'FALHA'} repetida   {len(ofertas)} ofertas -> {obtido} aceitas, {rep} repetidas (esperado {esperado})")
+    for txt, esperado in CASOS_MOEDA:
+        obtido = moeda_estrangeira(txt)
+        ok = obtido == esperado
+        falhas += 0 if ok else 1
+        print(f"  {'ok ' if ok else 'FALHA'} moeda      {txt!r} -> {obtido} (esperado {esperado})")
+    itens = [{"title": "Cachaca 51 1L", "price": "$23.99", "source": "Total Wine & More"},
+             {"title": "Cachaça 51 965ml", "price": "R$ 13,80", "source": "Savegnago"}]
+    descartes = []
+    obtido = {r["loja"] for r in filtrar_ofertas({**_LEITE, "nome": "Cachaça", "palavras_ok": ["cacha"]},
+                                                  itens, descartados_out=descartes)}
+    ok = obtido == {"Savegnago"} and any(d["motivo"] == "moeda_estrangeira" for d in descartes)
+    falhas += 0 if ok else 1
+    print(f"  {'ok ' if ok else 'FALHA'} moeda      filtro: aceitas {sorted(obtido)}")
+    for ing, titulo, preco, esperado in CASOS_FAIXA:
+        res = filtrar_ofertas(ing, [{"title": titulo, "price": preco, "source": "Loja"}])
+        obtido = bool(res)
+        ok = obtido == esperado
+        if ok and res and ing is _PALMITO:   # balde: preço da embalagem, não do quilo
+            ok = round(res[0]["preco_normalizado"] * 1000, 2) == 19.94
+        falhas += 0 if ok else 1
+        print(f"  {'ok ' if ok else 'FALHA'} faixa      {ing['nome']} {titulo!r} -> {obtido} (esperado {esperado})")
     for titulo, esperado in CASOS_AMBIGUO:
         obtido = quantidade_ambigua(titulo)
         ok = obtido == esperado
