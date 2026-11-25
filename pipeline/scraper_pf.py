@@ -148,6 +148,9 @@ FAIXA_EMBALAGEM = {
     "Orégano":            (40, 250),
     "Colorau/Urucum":     (50, 500),
     "Cominho":            (30, 500),
+    # 25/11/2026: a busca é a garrafa de 965 ml; lata de 350 ml, pet de 500–600 ml
+    # e garrafinha de 700 ml de marca artesanal saem a outro nível por litro
+    "Cachaça":            (900, 1000),
 }
 # Orçamento de tempo do bloco, em minutos (0 = sem limite, padrão local). Ao
 # estourar, o scraper para no ingrediente atual, grava o snapshot com o que já
@@ -162,6 +165,14 @@ DEADLINE_MIN = float(os.getenv("DEADLINE_MIN", "0"))
 # creme dental no Hortelã, cachaça no Jambu, salsicha na Linguiça defumada —
 # e a mediana do sortimento inteiro sobe de nível (Cachaça 70,02/L contra 14,76).
 LOJAS_DIRETAS = os.getenv("LOJAS_DIRETAS") == "1"
+# Exceção ao desligado: itens em que a loja direta passou pelo filtro no nível do
+# histórico. Medido em 25/11/2026 (revisão da coleta 55) com as 9 lojas e o
+# filtro desta versão, contra a mediana das coletas 45–54: Cachaça 18,06 x 18,48
+# (n=29, 7 lojas; nessa semana o Google só trouxe loja dos EUA) e Patinho 59,69
+# x 60,14 (n=19, 8 lojas; o Google trouxe n=4). No catálogo inteiro a loja
+# direta fica em média 10–20% acima e erra produto em vários itens (ração no
+# Filhote, 5x no Açafrão e no Siri), por isso só estes dois.
+LOJAS_DIRETAS_ITENS = {"Cachaça", "Patinho bovino"}
 # Pula a SerpAPI (zero crédito). Com LOJAS_DIRETAS=1 serve para completar um
 # snapshot só com as lojas: SCRAPE_ONLY=... SCRAPE_MERGE=1.
 SEM_SERPAPI = os.getenv("SEM_SERPAPI") == "1"
@@ -1072,7 +1083,8 @@ def buscar_ingrediente(ingrediente, cache, medianas_ant=None, descartados_out=No
         dados = {}
     else:
         dados = _buscar_serp(ingrediente["busca"])
-    lojas = supermercados.ofertas_lojas(ingrediente) if LOJAS_DIRETAS else []
+    usa_lojas = LOJAS_DIRETAS or ingrediente["nome"] in LOJAS_DIRETAS_ITENS
+    lojas = supermercados.ofertas_lojas(ingrediente) if usa_lojas else []
     if dados is None and not lojas:
         # falha de infraestrutura (cota esgotada/rede), não fato de mercado:
         # None faz o main() deixar o ingrediente FORA do snapshot, em vez de

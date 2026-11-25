@@ -219,6 +219,8 @@ CASOS_FAIXA = [
     (_BATATA_PALHA, "Batata Palha Tionek 1kg", "23,99", True),
     (_BATATA_PALHA, "Batata Palha Tradicional 500 g Pacote Fritt's", "12,30", False),
     (_BATATA_PALHA, "Batata Palha Ouro Safra Tradicional 900g", "28,99", True),
+    ({**_LEITE, "nome": "Cachaça", "palavras_ok": ["cacha"]}, "Cachaça Pitú Limão em Lata 350ml", "5,99", False),
+    ({**_LEITE, "nome": "Cachaça", "palavras_ok": ["cacha"]}, "Cachaca Pirassununga 51 965ml", "13,80", True),
 ]
 
 
@@ -364,7 +366,7 @@ def main():
     total = (len(CASOS_CONTAGEM) + len(CASOS_QUANTIDADE) + len(CASOS_PALAVRA)
              + len(CASOS_DECIL) + len(CASOS_AMBIGUO) + len(CASOS_ORIGEM)
              + len(CASOS_SECUNDARIO) + len(CASOS_PECA) + len(CASOS_REPETIDA)
-             + len(CASOS_SEM_PESO) + 5)
+             + len(CASOS_SEM_PESO) + len(CASOS_MOEDA) + len(CASOS_FAIXA) + 6)
     print(f"\n{total - falhas}/{total} casos passaram")
     if falhas:
         sys.exit(1)
