@@ -116,8 +116,10 @@ FAIXA_EMBALAGEM = {
     "Queijo mussarela":   (300, 1500),
     "Linguiça calabresa": (300, 1500),
     # salgadinho de pacote; 19/10/2026: só pacote de 500 g a 1 kg (decisão do
-    # responsável: os menores não fazem sentido para restaurante)
-    "Batata palha":       (500, 1000),
+    # responsável: os menores não fazem sentido para restaurante). 10/11/2026:
+    # só pacote de 900 g ou mais (o de 500 g sai a 25–42/kg contra 23–33 do
+    # quilo); até 2 kg para o pacote grande de lanchonete
+    "Batata palha":       (900, 2000),
     # 19/10/2026: pacote de 300 g da Banca do Ramon saía a 123/kg contra 68–80
     # do pacote de 1 kg (coletas 46, 48–50); galão de 10 kg também fora
     "Camarão seco":       (500, 1500),
@@ -134,9 +136,10 @@ FAIXA_EMBALAGEM = {
     # contra 20–42 do pacote com caroço, fardo congelado (15 kg) e polpa em balde
     "Pequi":              (900, 15000),
     # revisão de 15/10/2026: a mediana pulava com o mix de embalagem da semana
-    # (Palmito 31 -> 69 com lata de 1,8 kg x vidro de 300 g; Mostarda 18 -> 181
-    # com galão de 2,9 kg x Dijon de 215 g; Orégano com sachê de 7 g)
-    "Palmito":            (250, 600),
+    # (Mostarda 18 -> 181 com galão de 2,9 kg x Dijon de 215 g; Orégano com
+    # sachê de 7 g). A faixa de 15/10 do Palmito (250–600 g) ficava aqui também e,
+    # por ser a segunda chave igual do dicionário, apagava a de 03/11: o balde de
+    # 1,8 kg era descartado e o Palmito saiu sem oferta na coleta 55 (23/11/2026).
     # 19/10/2026: embalagem de restaurante (bisnaga/pote de 700 g a 1 kg) com a
     # busca "mostarda amarela 1kg". Com a busca antiga a resposta mudava de mix
     # toda semana: sachê de 200 g a 15–45/kg, marca cara de 170–375 g a 40–85,
@@ -145,6 +148,9 @@ FAIXA_EMBALAGEM = {
     "Orégano":            (40, 250),
     "Colorau/Urucum":     (50, 500),
     "Cominho":            (30, 500),
+    # 25/11/2026: a busca é a garrafa de 965 ml; lata de 350 ml, pet de 500–600 ml
+    # e garrafinha de 700 ml de marca artesanal saem a outro nível por litro
+    "Cachaça":            (900, 1000),
 }
 # Orçamento de tempo do bloco, em minutos (0 = sem limite, padrão local). Ao
 # estourar, o scraper para no ingrediente atual, grava o snapshot com o que já
@@ -159,6 +165,14 @@ DEADLINE_MIN = float(os.getenv("DEADLINE_MIN", "0"))
 # creme dental no Hortelã, cachaça no Jambu, salsicha na Linguiça defumada —
 # e a mediana do sortimento inteiro sobe de nível (Cachaça 70,02/L contra 14,76).
 LOJAS_DIRETAS = os.getenv("LOJAS_DIRETAS") == "1"
+# Exceção ao desligado: itens em que a loja direta passou pelo filtro no nível do
+# histórico. Medido em 25/11/2026 (revisão da coleta 55) com as 9 lojas e o
+# filtro desta versão, contra a mediana das coletas 45–54: Cachaça 18,06 x 18,48
+# (n=29, 7 lojas; nessa semana o Google só trouxe loja dos EUA) e Patinho 59,69
+# x 60,14 (n=19, 8 lojas; o Google trouxe n=4). No catálogo inteiro a loja
+# direta fica em média 10–20% acima e erra produto em vários itens (ração no
+# Filhote, 5x no Açafrão e no Siri), por isso só estes dois.
+LOJAS_DIRETAS_ITENS = {"Cachaça", "Patinho bovino"}
 # Pula a SerpAPI (zero crédito). Com LOJAS_DIRETAS=1 serve para completar um
 # snapshot só com as lojas: SCRAPE_ONLY=... SCRAPE_MERGE=1.
 SEM_SERPAPI = os.getenv("SEM_SERPAPI") == "1"
@@ -467,6 +481,22 @@ def extrair_contagem(titulo):
     return 1
 
 # ─── Limpa preço ──────────────────────────────────────────────────────────────
+# Preço em outra moeda: o Google Shopping, mesmo com location no Brasil, devolve
+# loja de fora quando a busca tem pouca oferta nacional. Na coleta 55 (23/11/2026)
+# a Cachaça veio só de lojas de bebida dos EUA (Total Wine, Norfolk Wine &
+# Spirits) e o Pacu trouxe "Red PACU FISH - OWERE" a "R$25.50 (NGN 6,000)".
+# limpar_preco tira o símbolo e lê o número como real; isto barra antes.
+_MOEDA_ESTRANGEIRA = re.compile(
+    r'[$€£¥₦]|\b(?:USD|EUR|GBP|NGN|ARS|CLP|MXN|COP|UYU|PYG|PEN|BOB|CAD|AUD|JPY|CNY)\b')
+
+
+def moeda_estrangeira(preco_txt):
+    """True se o texto do preço traz moeda que não é o real (tira o R$ e
+    procura qualquer outro símbolo ou código de moeda)."""
+    sem_real = re.sub(r'R\s*\$', ' ', str(preco_txt or ""))
+    return bool(_MOEDA_ESTRANGEIRA.search(sem_real))
+
+
 def limpar_preco(preco_txt):
     if not preco_txt:
         return None
@@ -506,6 +536,11 @@ SO_SUPERMERCADO = {"Queijo prato", "Queijo mussarela", "Carne de sol", "Tucupi",
 # 17/11/2026: açougue anuncia "Carne de Sol Coxão Duro" a 55,99 sem escrever kg;
 # na coleta 54 saíram 4 ofertas certas assim (Oba, Machado, Casa do Norte, Vitalia).
 SEM_PESO_E_QUILO = {"Carne de sol": (30, 90)}
+# Conserva vendida só por embalagem: o peso acima de 1,1 kg é sempre do balde, nunca
+# preço do quilo. Sem isto o balde de palmito de 1,8 kg a R$ 35,90 caía na
+# decisão peça x quilo (peso_de_peca) e, com o histórico em ~43/kg, era lido como
+# 35,90/kg em vez de 19,94/kg (achado na revisão da coleta 55, 25/11/2026).
+SO_EMBALAGEM = {"Palmito", "Pequi"}
 
 
 def eh_marketplace(loja):
@@ -810,10 +845,12 @@ def filtrar_ofertas(ingrediente, itens, medianas_ant=None, descartados_out=None)
 
 def _filtrar(ingrediente, itens, medianas_ant, descartados_out, aceita_marketplace):
     resultados, rejeitados, motivos, pecas = [], 0, [], []
-    # Mesma loja, mesmo título, mesmo preço: conta uma vez. ofertas_da_resposta
+    # Mesma loja, mesmo título: conta uma vez (fica a primeira). ofertas_da_resposta
     # compara o texto cru do preço e deixou passar 8 linhas repetidas na coleta
     # 53 (laranja Oba 2x2, fubá redestore 3x, azeite bigbox 2x); antes, o
-    # Londripeixe meia banda entrou até 5x no Tambaqui (47–49).
+    # Londripeixe meia banda entrou até 5x no Tambaqui (47–49). Até 23/11/2026 a
+    # chave incluía o preço, e o mesmo "Tambaqui Meia Banda kg" do Londripeixe
+    # entrava 4x a 51,09–51,79 (coletas 53, 54 e 55, apagadas à mão toda semana).
     vistos = set()
     for item in itens:
         titulo    = item.get("title", "")
@@ -825,12 +862,18 @@ def _filtrar(ingrediente, itens, medianas_ant, descartados_out, aceita_marketpla
             qs = urllib.parse.urlencode({"q": ingrediente["busca"], "tbm": "shop"})
             link = f"https://www.google.com/search?{qs}"
 
-        chave = ((loja or "").strip().lower(), (titulo or "").strip().lower(), limpar_preco(preco_txt))
+        chave = ((loja or "").strip().lower(), (titulo or "").strip().lower())
         if chave in vistos:
             _registrar_descarte(descartados_out, ingrediente, titulo, loja, link,
                                 limpar_preco(preco_txt), None, "oferta_repetida")
             continue
         vistos.add(chave)
+        if moeda_estrangeira(preco_txt):
+            rejeitados += 1
+            motivos.append((titulo, f"preço em moeda estrangeira ({preco_txt})"))
+            _registrar_descarte(descartados_out, ingrediente, titulo, loja, link,
+                                None, None, "moeda_estrangeira")
+            continue
         if eh_premium(loja):
             rejeitados += 1
             motivos.append((titulo, f"loja premium ({loja})"))
@@ -878,7 +921,8 @@ def _filtrar(ingrediente, itens, medianas_ant, descartados_out, aceita_marketpla
             _registrar_descarte(descartados_out, ingrediente, titulo, loja, link, preco, None, "sem_quantidade_no_titulo")
             continue
         preco_norm, exibicao, _label = norm
-        if ingrediente["unidade"] in ("g", "ml") and peso_de_peca(titulo):
+        if (ingrediente["unidade"] in ("g", "ml") and ingrediente["nome"] not in SO_EMBALAGEM
+                and peso_de_peca(titulo)):
             pecas.append((titulo, preco, loja, link, preco_norm, _label))
             continue
 
@@ -1039,7 +1083,8 @@ def buscar_ingrediente(ingrediente, cache, medianas_ant=None, descartados_out=No
         dados = {}
     else:
         dados = _buscar_serp(ingrediente["busca"])
-    lojas = supermercados.ofertas_lojas(ingrediente) if LOJAS_DIRETAS else []
+    usa_lojas = LOJAS_DIRETAS or ingrediente["nome"] in LOJAS_DIRETAS_ITENS
+    lojas = supermercados.ofertas_lojas(ingrediente) if usa_lojas else []
     if dados is None and not lojas:
         # falha de infraestrutura (cota esgotada/rede), não fato de mercado:
         # None faz o main() deixar o ingrediente FORA do snapshot, em vez de
