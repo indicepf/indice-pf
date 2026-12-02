@@ -497,6 +497,13 @@ def moeda_estrangeira(preco_txt):
     return bool(_MOEDA_ESTRANGEIRA.search(sem_real))
 
 
+def resposta_estrangeira(dados):
+    """True se mais da metade das ofertas da resposta vem com preço em outra moeda."""
+    itens = ofertas_da_resposta(dados)
+    fora = sum(1 for i in itens if moeda_estrangeira(i.get("price") or ""))
+    return bool(itens) and fora * 2 > len(itens)
+
+
 def limpar_preco(preco_txt):
     if not preco_txt:
         return None
@@ -737,7 +744,7 @@ def _buscar_serp(query):
     if not SERP_API_KEYS:
         print("  ❌ Nenhuma SERPAPI_KEY configurada")
         return None
-    vazio, indisponiveis = None, 0
+    vazio, indisponiveis, estrangeira = None, 0, None
     for _ in range(len(SERP_API_KEYS)):
         key = SERP_API_KEYS[_serp_idx]
         params = {
@@ -745,6 +752,8 @@ def _buscar_serp(query):
             "gl": "br", "hl": "pt", "location": LOCATION, "api_key": key,
             "google_domain": "google.com.br",
         }
+        if estrangeira is not None:
+            params["no_cache"] = "true"   # o cache devolveria a mesma resposta dos EUA
         # timeout de leitura da SerpAPI é intermitente e tirava o ingrediente do
         # snapshot na primeira falha (3 itens em 17/08). 60s + 1 retentativa na
         # MESMA conta: gasta no máximo 1 chamada extra por ingrediente afetado.
@@ -769,6 +778,17 @@ def _buscar_serp(query):
             dados = {}
         erro = dados.get("error", "")
         if resp.status_code == 200 and not erro:
+            # Em 01/12 a SerpAPI ignorou a location em 9 buscas e devolveu só lojas
+            # dos EUA/Portugal (preço em US$): Alface, Farinha de trigo, Queijo
+            # coalho, Mussarela e as linguiças fecharam com n=0. Refaz UMA vez em
+            # outra conta, sem cache; se vier igual, segue com ela (o filtro de
+            # moeda descarta e o item fica como hoje).
+            if estrangeira is None and resposta_estrangeira(dados) and len(SERP_API_KEYS) > 1:
+                estrangeira = dados
+                print(f"  ↻ resposta em moeda estrangeira na conta #{_serp_idx + 1}; "
+                      f"re-tentando na próxima sem cache")
+                _serp_idx = (_serp_idx + 1) % len(SERP_API_KEYS)
+                continue
             return dados
         # "Google hasn't returned any results" é intermitente no Google Shopping:
         # re-tentar a mesma busca em outra conta resgata a maioria (na coleta de
@@ -790,6 +810,8 @@ def _buscar_serp(query):
     # tivessem sumido do mercado. Com chave esgotada ou rede fora no meio, isto
     # é falha de busca: o ingrediente fica fora do snapshot e o recálculo mantém
     # o preço anterior por carry-forward.
+    if estrangeira is not None:
+        return estrangeira
     if vazio is not None and indisponiveis == 0:
         return vazio   # todas as contas responderam e todas vieram vazias
     if vazio is not None:
