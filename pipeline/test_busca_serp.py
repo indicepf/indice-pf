@@ -25,6 +25,9 @@ class _Resp:
 VAZIO = {"error": "Google hasn't returned any results for this query."}
 COTA  = {"error": "Your account has run out of searches."}
 OK    = {"shopping_results": [{"title": "Arroz 5kg", "price": "R$ 20,00"}]}
+EUA   = {"shopping_results": [{"title": "Queijo Coalho 450g", "price": "US$ 14,99"},
+                              {"title": "Queijo Coalho 430g", "price": "US$ 13,95"},
+                              {"title": "Queijo Coalho 1kg", "price": "R$ 79,99"}]}
 
 # (nome, respostas por chamada, retorno esperado)
 CASOS = [
@@ -33,6 +36,8 @@ CASOS = [
     ("vazio na 1a, ok na 2a",     [VAZIO, OK], "dados"),
     ("timeout na 1a, ok na 2a",   ["timeout", "timeout", OK], "dados"),
     ("timeout em todas",          ["timeout"] * 8, "None"),
+    ("EUA na 1a, ok na 2a",       [EUA, OK], "dados"),
+    ("EUA na 1a e na 2a",         [EUA, EUA], "eua"),
 ]
 
 
@@ -55,6 +60,8 @@ def _rodar(respostas):
         S.requests.get = original
     if obtido is None:
         return "None"
+    if obtido is EUA:
+        return "eua"
     return "vazio" if "error" in obtido else "dados"
 
 
