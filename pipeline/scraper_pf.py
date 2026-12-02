@@ -569,6 +569,16 @@ def eh_premium(loja):
     return (loja or "").strip().lower() in LOJAS_PREMIUM
 
 
+# Atacadão no Google Shopping: em produto vendido a peso o título diz "Preço por
+# quilo" mas o preço é o da peça (kg × peso médio da unidade). Conferido na API
+# do site em 02/12/2026: bacon Seara 42,90/kg aparecia 12,87 (peça de 300 g),
+# coxa e sobrecoxa 11,89/kg aparecia 9,51 (800 g), pernil 19,90/kg aparecia 29,85
+# (1,5 kg). O peso não vem no título, então a oferta não tem conserto: sai.
+def eh_peca_atacadao(loja, titulo):
+    return ((loja or "").strip().lower() in ("atacadão", "atacadao")
+            and re.search(r'\bquilo\b', (titulo or "").lower()) is not None)
+
+
 # ─── Validação de produto ─────────────────────────────────────────────────────
 def _casa_palavra(termo, texto):
     """Casamento por palavra inteira. Com substring pura, palavra_nao curta
@@ -895,6 +905,12 @@ def _filtrar(ingrediente, itens, medianas_ant, descartados_out, aceita_marketpla
             motivos.append((titulo, f"preço em moeda estrangeira ({preco_txt})"))
             _registrar_descarte(descartados_out, ingrediente, titulo, loja, link,
                                 None, None, "moeda_estrangeira")
+            continue
+        if eh_peca_atacadao(loja, titulo):
+            rejeitados += 1
+            motivos.append((titulo, "Atacadão: preço da peça, não do quilo"))
+            _registrar_descarte(descartados_out, ingrediente, titulo, loja, link,
+                                limpar_preco(preco_txt), None, "preco_da_peca_atacadao")
             continue
         if eh_premium(loja):
             rejeitados += 1

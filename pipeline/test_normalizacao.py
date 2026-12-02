@@ -5,7 +5,7 @@ import sys
 import os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scraper_pf import (extrair_quantidade, extrair_contagem, produto_valido,  # noqa: E402
+from scraper_pf import (eh_peca_atacadao, extrair_quantidade, extrair_contagem, produto_valido,  # noqa: E402
                         cortar_decis, quantidade_ambigua, filtrar_ofertas, normalizar,
                         moeda_estrangeira)
 
@@ -321,6 +321,15 @@ def main():
     ok = obtido == {"Savegnago"} and any(d["motivo"] == "moeda_estrangeira" for d in descartes)
     falhas += 0 if ok else 1
     print(f"  {'ok ' if ok else 'FALHA'} moeda      filtro: aceitas {sorted(obtido)}")
+    for loja, titulo, esperado in [("Atacadão", "Bacon Defumado Seara Preço por quilo", True),
+                                   ("Atacadão", "Pernil Suíno Aurora Congelado Preço por quilo na peça", True),
+                                   ("Atacadão", "Bacon Fatiado Aurora 1kg", False),
+                                   ("Atacadão São Roque", "Bacon Seara Preço por quilo", False),
+                                   ("Condor", "Bacon seara defumado - pedaço kg", False)]:
+        obtido = eh_peca_atacadao(loja, titulo)
+        ok = obtido == esperado
+        falhas += 0 if ok else 1
+        print(f"  {'ok ' if ok else 'FALHA'} atacadão   {loja} | {titulo} -> {obtido}")
     for ing, titulo, preco, esperado in CASOS_FAIXA:
         res = filtrar_ofertas(ing, [{"title": titulo, "price": preco, "source": "Loja"}])
         obtido = bool(res)
