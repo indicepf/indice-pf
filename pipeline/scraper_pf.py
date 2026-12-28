@@ -177,7 +177,9 @@ LOJAS_DIRETAS_ITENS = {"Cachaça", "Patinho bovino"}
 # de MIN_SEM_REFORCO ofertas. Chegaram com 1–9 ofertas na coleta 60. Medido em
 # 28/12/2026 nas coletas 52–60: somar as lojas toda semana subiria o nível mesmo
 # com amostra boa (Flocão 7,00 -> 9,43 com n=19; Coentro 39,45 -> 44,85 com n=12).
-LOJAS_SE_FALTAR = {"Vinagre", "Pimenta do reino", "Flocão de milho (cuscuz)", "Coentro"}
+# Linguiça defumada: com 'calabresa' obrigatória sobram ~4 do Google (coleta 60).
+LOJAS_SE_FALTAR = {"Vinagre", "Pimenta do reino", "Flocão de milho (cuscuz)", "Coentro",
+                   "Linguiça defumada"}
 MIN_SEM_REFORCO = 5
 # Pula a SerpAPI (zero crédito). Com LOJAS_DIRETAS=1 serve para completar um
 # snapshot só com as lojas: SCRAPE_ONLY=... SCRAPE_MERGE=1.
