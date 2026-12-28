@@ -224,6 +224,16 @@ CASOS_FAIXA = [
 ]
 
 
+# Termo obrigatório e loja recusada por item (coleta 60)
+_DEFUMADA = ["defumada", "defumado"]
+CASOS_ITEM = [
+    ("Linguiça defumada", _DEFUMADA, "Linguiça tipo calabresa sadia defumada kg", "Condor", True),
+    ("Linguiça defumada", _DEFUMADA, "Linguiça Mista Defumada Sadia kg", "Central Max", False),
+    ("Linguiça defumada", _DEFUMADA, "Linguiça Calabresa Sadia 1kg", "Mercantil", False),
+    ("Mostarda", ["mostarda"], "Mostarda Amarela (1 KG)", "Flora Ervas", False),
+    ("Mostarda", ["mostarda"], "Mostarda hemmer amarela 1kg", "Zart Supermercados", True),
+]
+
 # Ingrediente secundário (coleta 49): o produto é outra coisa que leva o ingrediente.
 CASOS_SECUNDARIO = [
     ("Nhoque com Rúcula e Tomate Seco", ["rúcula"], False),
@@ -338,6 +348,12 @@ def main():
             ok = round(res[0]["preco_normalizado"] * 1000, 2) == 19.94
         falhas += 0 if ok else 1
         print(f"  {'ok ' if ok else 'FALHA'} faixa      {ing['nome']} {titulo!r} -> {obtido} (esperado {esperado})")
+    for nome, ok_, titulo, loja, esperado in CASOS_ITEM:
+        ing = {**_FILE, "nome": nome, "palavras_ok": ok_}
+        obtido = bool(filtrar_ofertas(ing, [{"title": titulo, "price": "25,00", "source": loja}]))
+        ok = obtido == esperado
+        falhas += 0 if ok else 1
+        print(f"  {'ok ' if ok else 'FALHA'} item       {loja} | {titulo!r} -> {obtido} (esperado {esperado})")
     for titulo, esperado in CASOS_AMBIGUO:
         obtido = quantidade_ambigua(titulo)
         ok = obtido == esperado
@@ -375,7 +391,7 @@ def main():
     total = (len(CASOS_CONTAGEM) + len(CASOS_QUANTIDADE) + len(CASOS_PALAVRA)
              + len(CASOS_DECIL) + len(CASOS_AMBIGUO) + len(CASOS_ORIGEM)
              + len(CASOS_SECUNDARIO) + len(CASOS_PECA) + len(CASOS_REPETIDA)
-             + len(CASOS_SEM_PESO) + len(CASOS_MOEDA) + len(CASOS_FAIXA) + 6)
+             + len(CASOS_SEM_PESO) + len(CASOS_MOEDA) + len(CASOS_FAIXA) + len(CASOS_ITEM) + 6)
     print(f"\n{total - falhas}/{total} casos passaram")
     if falhas:
         sys.exit(1)
