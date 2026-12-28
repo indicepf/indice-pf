@@ -125,6 +125,36 @@ def _bode():
     return "None" if obtido is None else ("vazio" if "error" in obtido else "dados")
 
 
+def _reforco(nome, n_google, serp_ok=True):
+    """Quantas ofertas saem e se a loja direta foi consultada (e quantas vezes
+    cada descarte é registrado: a segunda passada não pode duplicar)."""
+    ing = {"id": 1, "nome": nome, "busca": "vinagre 750ml", "unidade": "ml", "peso_ref_g": None,
+           "palavras_ok": ["vinagre"], "palavras_nao": []}
+    google = [{"title": f"Vinagre G{i} 750ml", "price": "R$ 4,00", "source": f"G{i}"} for i in range(n_google)]
+    google.append({"title": "Balde 10L", "price": "R$ 9,00", "source": "Loja"})
+    lojas = [{"title": f"Vinagre L{i} 750ml", "price": "4.00", "source": f"L{i}"} for i in range(4)]
+    chamadas, descartes = [], []
+    orig = S._buscar_serp, S.supermercados.ofertas_lojas, S.salvar_cache
+    S._buscar_serp = lambda busca: {"shopping_results": google} if serp_ok else None
+    S.supermercados.ofertas_lojas = lambda i: chamadas.append(1) or lojas
+    S.salvar_cache = lambda c: None
+    try:
+        res = S.buscar_ingrediente(ing, {}, {}, descartes)
+    finally:
+        S._buscar_serp, S.supermercados.ofertas_lojas, S.salvar_cache = orig
+    return None if res is None else len(res), len(chamadas), len(descartes)
+
+
+# (nome, ofertas do Google, SerpAPI respondeu) -> (aceitas, consultas às lojas, descartes)
+CASOS_REFORCO = [
+    (("Vinagre", 2, True), (6, 1, 1)),       # pouco: soma as lojas
+    (("Vinagre", 5, True), (5, 0, 1)),       # amostra boa: não consulta
+    (("Vinagre", 0, False), (4, 1, 0)),      # SerpAPI caiu: só lojas
+    (("Sal", 2, True), (2, 0, 1)),           # item fora da lista: como antes
+    (("Sal", 0, False), (None, 0, 0)),       # falha de cota segue fora do snapshot
+]
+
+
 def main():
     falhas = 0
     import io
@@ -132,6 +162,11 @@ def main():
     with contextlib.redirect_stdout(io.StringIO()):
         saldos = [(nome, _saldo(resp), esp) for nome, resp, esp in CASOS_SALDO]
         bode = _bode()
+        reforcos = [(args, _reforco(*args), esp) for args, esp in CASOS_REFORCO]
+    for args, obtido, esperado in reforcos:
+        ok = obtido == esperado
+        falhas += 0 if ok else 1
+        print(f"  {'ok ' if ok else 'FALHA'} reforço {args} -> {obtido} (esperado {esperado})")
     for nome, obtido, esperado in saldos:
         ok = obtido == esperado
         falhas += 0 if ok else 1
@@ -149,7 +184,7 @@ def main():
         ok = obtido == esperado
         falhas += 0 if ok else 1
         print(f"  {'ok ' if ok else 'FALHA'} {nome} -> {len(obtido)} oferta(s)")
-    total = len(CASOS) + len(CASOS_LISTAS) + len(CASOS_SALDO) + 1
+    total = len(CASOS) + len(CASOS_LISTAS) + len(CASOS_SALDO) + len(CASOS_REFORCO) + 1
     print(f"\n{total - falhas}/{total} casos passaram")
     if falhas:
         sys.exit(1)

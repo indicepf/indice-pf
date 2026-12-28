@@ -173,6 +173,12 @@ LOJAS_DIRETAS = os.getenv("LOJAS_DIRETAS") == "1"
 # direta fica em média 10–20% acima e erra produto em vários itens (ração no
 # Filhote, 5x no Açafrão e no Siri), por isso só estes dois.
 LOJAS_DIRETAS_ITENS = {"Cachaça", "Patinho bovino"}
+# Itens em que a loja direta entra só como reforço, quando o Google deixa menos
+# de MIN_SEM_REFORCO ofertas. Chegaram com 1–9 ofertas na coleta 60. Medido em
+# 28/12/2026 nas coletas 52–60: somar as lojas toda semana subiria o nível mesmo
+# com amostra boa (Flocão 7,00 -> 9,43 com n=19; Coentro 39,45 -> 44,85 com n=12).
+LOJAS_SE_FALTAR = {"Vinagre", "Pimenta do reino", "Flocão de milho (cuscuz)", "Coentro"}
+MIN_SEM_REFORCO = 5
 # Pula a SerpAPI (zero crédito). Com LOJAS_DIRETAS=1 serve para completar um
 # snapshot só com as lojas: SCRAPE_ONLY=... SCRAPE_MERGE=1.
 SEM_SERPAPI = os.getenv("SEM_SERPAPI") == "1"
@@ -569,6 +575,17 @@ def eh_premium(loja):
     return (loja or "").strip().lower() in LOJAS_PREMIUM
 
 
+# Loja que erra o produto num item sem o título denunciar. Flora Ervas vende
+# mostarda em grão como "Mostarda Amarela (1 KG)": apagada à mão nas coletas 57,
+# 58 e 60. Nome exato, como em LOJAS_PREMIUM.
+LOJAS_FORA_DO_ITEM = {"Mostarda": {"flora ervas"}}
+
+# Termo que o título precisa ter ALÉM de palavras_ok (que aceita qualquer uma).
+# O histórico de Linguiça defumada é calabresa; paio, mignon, portuguesa e mista
+# (35–52/kg contra 20–30) foram 42 ofertas apagadas à mão nas coletas 57 a 60.
+TERMO_OBRIGATORIO = {"Linguiça defumada": "calabresa"}
+
+
 # Atacadão no Google Shopping: em produto vendido a peso o título diz "Preço por
 # quilo" mas o preço é o da peça (kg × peso médio da unidade). Conferido na API
 # do site em 02/12/2026: bacon Seara 42,90/kg aparecia 12,87 (peça de 300 g),
@@ -629,6 +646,9 @@ def produto_valido(titulo, ingrediente):
             return False, f"global '{radical}*'"
     if not any(p.lower() in titulo_lower for p in ingrediente["palavras_ok"]):
         return False, "produto fora do escopo"
+    obrigatorio = TERMO_OBRIGATORIO.get(ingrediente.get("nome"))
+    if obrigatorio and obrigatorio not in titulo_lower:
+        return False, f"sem '{obrigatorio}'"
     if ingrediente_secundario(titulo_lower, ingrediente["palavras_ok"]):
         return False, "ingrediente secundário"
     for palavra in ingrediente["palavras_nao"]:
@@ -918,6 +938,12 @@ def _filtrar(ingrediente, itens, medianas_ant, descartados_out, aceita_marketpla
             _registrar_descarte(descartados_out, ingrediente, titulo, loja, link,
                                 limpar_preco(preco_txt), None, "loja_premium")
             continue
+        if (loja or "").strip().lower() in LOJAS_FORA_DO_ITEM.get(ingrediente["nome"], ()):
+            rejeitados += 1
+            motivos.append((titulo, f"loja fora do item ({loja})"))
+            _registrar_descarte(descartados_out, ingrediente, titulo, loja, link,
+                                limpar_preco(preco_txt), None, "loja_fora_do_item")
+            continue
         if not aceita_marketplace and eh_marketplace(loja):
             rejeitados += 1
             motivos.append((titulo, f"loja de marketplace ({loja})"))
@@ -1121,7 +1147,9 @@ def buscar_ingrediente(ingrediente, cache, medianas_ant=None, descartados_out=No
         dados = {}
     else:
         dados = _buscar_serp(ingrediente["busca"])
-    usa_lojas = LOJAS_DIRETAS or ingrediente["nome"] in LOJAS_DIRETAS_ITENS
+    reforco = ingrediente["nome"] in LOJAS_SE_FALTAR
+    usa_lojas = (LOJAS_DIRETAS or ingrediente["nome"] in LOJAS_DIRETAS_ITENS
+                 or (reforco and dados is None))
     lojas = supermercados.ofertas_lojas(ingrediente) if usa_lojas else []
     if dados is None and not lojas:
         # falha de infraestrutura (cota esgotada/rede), não fato de mercado:
@@ -1130,6 +1158,13 @@ def buscar_ingrediente(ingrediente, cache, medianas_ant=None, descartados_out=No
         print("  ❌ busca falhou (cota/rede) — ingrediente fica FORA deste snapshot")
         return None
     itens = _junta_lojas(ofertas_da_resposta(dados or {})[:MAX_OFERTAS], lojas)
+    descartes = []
+    resultados = filtrar_ofertas(ingrediente, itens, medianas_ant, descartes) if itens else []
+    if reforco and not usa_lojas and len(resultados) < MIN_SEM_REFORCO:
+        lojas = supermercados.ofertas_lojas(ingrediente)
+        if lojas:
+            itens, descartes = _junta_lojas(itens, lojas), []
+            resultados = filtrar_ofertas(ingrediente, itens, medianas_ant, descartes)
     if not itens:
         # grava o vazio no cache do dia: a SerpAPI guarda a própria busca por ~1h
         # e devolve o mesmo vazio instantaneamente, então re-perguntar nos blocos
@@ -1138,9 +1173,10 @@ def buscar_ingrediente(ingrediente, cache, medianas_ant=None, descartados_out=No
         cache[chave] = []
         salvar_cache(cache)
         return []
-    print(f"  📥 {len(itens)} ofertas para filtrar")
+    print(f"  📥 {len(itens)} ofertas filtradas")
 
-    resultados = filtrar_ofertas(ingrediente, itens, medianas_ant, descartados_out)
+    if descartados_out is not None:
+        descartados_out.extend(descartes)
     cache[chave] = resultados
     salvar_cache(cache)
     return resultados
